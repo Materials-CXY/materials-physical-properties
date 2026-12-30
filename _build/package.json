@@ -1,0 +1,16 @@
+{
+  "name": "sixiang-lab-build",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build scripts for Sixiang Lab (materials physics interactive site)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "Materials-CXY",
+  "license": "MIT",
+  "dependencies": {
+    "katex": "^0.16.22"
+  }
+}

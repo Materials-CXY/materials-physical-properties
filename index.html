@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>四象实验室 · 材料物理性能</title>
+<meta name="description" content="材料物理性能交互学习站：热、电、磁、光四章知识长卷，17 个可调参数的物理模型（含 8 座三维物理剧场）与跨章知识星图，265 条公式图鉴、82 张名词卡与五类考前练习：判断、填空、名词解释、简答、综合。综合内设分步推导。离线可用。">
+<script>
+/* 首屏前恢复主题与字号，避免刷新时闪一下 */
+try { var _m = JSON.parse(localStorage.getItem('mpp_sixiang_v1') || '{}'); if (_m && _m.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); if (_m && typeof _m.fs === 'number' && _m.fs >= 0.9 && _m.fs <= 1.5) { document.documentElement.style.setProperty('--fs-zoom', String(_m.fs)); document.documentElement.setAttribute('data-fs', String(_m.fs)); } } catch (e) {}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23121f28'/%3E%3Ccircle cx='23' cy='23' r='9' fill='%23ff8a4c'/%3E%3Ccircle cx='41' cy='23' r='9' fill='%234cc3ff'/%3E%3Ccircle cx='23' cy='41' r='9' fill='%23b58cff'/%3E%3Ccircle cx='41' cy='41' r='9' fill='%23ffd166'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css?v=20261227q">
+<link rel="stylesheet" href="assets/css/experience.css?v=20261227p">
+</head>
+<body>
+<div class="progress-line" id="globalProgress" aria-hidden="true"></div>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#/home" aria-label="四象实验室 · 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 44 44" width="40" height="40">
+          <rect width="44" height="44" rx="12" fill="currentColor" opacity=".08"/>
+          <rect x="10" y="10" width="10" height="10" rx="3" transform="rotate(45 15 15)" fill="#ff8a4c"/>
+          <rect x="24" y="10" width="10" height="10" rx="3" transform="rotate(45 29 15)" fill="#4cc3ff"/>
+          <rect x="10" y="24" width="10" height="10" rx="3" transform="rotate(45 15 29)" fill="#b58cff"/>
+          <rect x="24" y="24" width="10" height="10" rx="3" transform="rotate(45 29 29)" fill="#ffd166"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <b>四象实验室</b>
+        <small>材料物理性能 · MATERIALS PHYSICS</small>
+      </span>
+    </a>
+    <nav class="topnav" id="topnav" aria-label="主导航"></nav>
+    <div class="top-actions">
+      <button class="search-trigger" id="searchTrigger" type="button" aria-label="搜索知识库（快捷键 /）">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></svg>
+        <span>搜索</span><kbd>/</kbd>
+      </button>
+      <div class="fs-wrap">
+        <button class="icon-btn fs-btn" id="fsToggle" type="button" aria-label="调节字号" aria-haspopup="true" aria-expanded="false" title="调节字号（全文缩放）"><span class="fs-a">A</span><span class="fs-a2">a</span></button>
+        <div class="fs-pop" id="fsPop" hidden role="menu" aria-label="字号大小">
+          <div class="fs-pop-title">字太小？调大一点</div>
+          <button type="button" role="menuitemradio" data-fs="1" aria-checked="true">标准<small>100%</small></button>
+          <button type="button" role="menuitemradio" data-fs="1.1" aria-checked="false">大一点<small>110%</small></button>
+          <button type="button" role="menuitemradio" data-fs="1.2" aria-checked="false">更大<small>120%</small></button>
+          <button type="button" role="menuitemradio" data-fs="1.35" aria-checked="false">特大<small>135%</small></button>
+        </div>
+      </div>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深浅主题" title="切换深浅主题"></button>
+    </div>
+  </div>
+</header>
+
+<main id="app" tabindex="-1">
+  <div class="boot">
+    <div class="boot-mark"><i></i><i></i><i></i><i></i></div>
+    <p>正在打开实验室…</p>
+  </div>
+</main>
+
+<nav class="mobile-nav" id="mobileNav" aria-label="移动端导航"></nav>
+
+<div class="lightbox" id="lightbox" hidden></div>
+<div class="palette" id="palette" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript>
+  <div style="max-width:680px;margin:80px auto;padding:24px;font-family:sans-serif;">本站需要启用 JavaScript 才能显示知识长卷、交互实验与自测。</div>
+</noscript>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="f-brand"><i></i><i></i><i></i><i></i><b>四象实验室</b></div>
+    <p>内容依据《材料物理性能·期末复习资料（修订版）》整理 · 公式由 KaTeX 本地渲染 · 离线可用</p>
+    <div class="f-right">
+      <span>学习记录仅保存在本机浏览器</span>
+      <button type="button" class="to-top" id="toTop">回到顶部 ↑</button>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/vendor/katex/katex.min.js"></script>
+<script src="assets/js/data.js?v=20261227q"></script>
+<script src="assets/js/sims.js?v=20261227d"></script>
+<script src="assets/js/cosmos.js?v=20261227p"></script>
+<script src="assets/js/sims3d.js?v=20261227p"></script>
+<script src="assets/js/galaxy.js?v=20261227n"></script>
+<script src="assets/js/experience.js?v=20261227q"></script>
+<script src="assets/js/app.js?v=20261227q"></script>
+</body>
+</html>
