@@ -1,639 +1,361 @@
-/* ============================================================
-   四象知识星图 · 全册力导向星系（离线 Canvas 2D）
-   节点：章星核 / 小节 / 实验(3D特别标记) / 公式 / 名词
-   连线：归属轨道 + 实验验证 + 跨章因果星桥
-   ============================================================ */
-(function () {
+(function galaxy(){
   'use strict';
-  const CH_COLORS = { 1: '#f47a3c', 2: '#38bdf8', 3: '#8b7cff', 4: '#f5b83d' };
-  const CH_RGB = { 1: '244,122,60', 2: '56,189,248', 3: '139,124,255', 4: '245,184,61' };
-  const TYPE_LABEL = { ch: '章星核', sec: '小节', lab: '实验', formula: '公式', term: '名词' };
-  const CH_POS = { 1: [-430, -250], 2: [430, -250], 3: [430, 250], 4: [-430, 250] };
-  const CONCEPT_TAGS = [
-    '热容', '热导率', '热扩散', '热膨胀', '热应力', '热震', '声子', '简谐', '非谐', '爱因斯坦', '德拜', '黑体', '辐射',
-    '极化', '介电', '弛豫', '德拜弛豫', '洛伦兹', '共振', '吸收', '色散', '有效质量', '能带', '禁带', '费米', '波矢', '电子', '电导', '载流子', '杂质', '缺陷',
-    '超导', '迈斯纳', '临界磁场', '铁磁', '反铁磁', '亚铁磁', '顺磁', '抗磁', '居里', '磁畴', '畴壁', '磁化', '矫顽力', '磁滞', '各向异性', '退磁', '磁晶', '磁致伸缩',
-    '折射', '反射', '双折射', '偏振', '光轴', '激光', '受激', '自发辐射', '非线性', '倍频', '拉曼', '散射', '布拉格', '布里渊', '旋光', '发光', '色心', '跃迁', '振子'
-  ];
+  const DATA=window.MPP_DATA, notes=window.MPP_STAR_NOTES, tours=window.MPP_TOURS;
+  const colors=['#ffac76','#68d4ff','#cc9aff','#ffda83'];
 
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  function stripMd(s) { return String(s || '').replace(/\$([^$]+)\$/g, '$1').replace(/\*\*/g, '').replace(/\\/g, '').replace(/\s+/g, ' ').trim(); }
-
-  function mount(root, ctx) {
-    const DATA = window.MPP_DATA, SIMS = window.MPP_SIMS || {};
-    const renderInline = ctx.renderInline || (s => esc(s));
-    const renderMath = ctx.renderMath || (t => '<code>' + esc(t) + '</code>');
-    const sims = Object.values(SIMS).filter(s => s && s.mount);
-    const secMap = {};
-    DATA.chapters.forEach(c => c.sections.forEach(s => { secMap[s.id] = Object.assign({ ch: c.id, chShort: c.short }, s); }));
-
-    const nodes = [], byId = new Map(), edges = [];
-    function addNode(n) {
-      if (byId.has(n.id)) return byId.get(n.id);
-      const cp = CH_POS[n.ch] || [0, 0];
-      const jitterA = (nodes.length * 2.39996), jitterR = 35 + (nodes.length % 11) * 11;
-      const baseR = n.type === 'ch' ? 28 : n.type === 'lab' ? 12 : n.type === 'sec' ? 9.5 : n.type === 'formula' ? 7.5 : 6;
-      n.r = baseR;
-      n.x = cp[0] + Math.cos(jitterA) * jitterR * (n.type === 'ch' ? 0.01 : 2.4);
-      n.y = cp[1] + Math.sin(jitterA) * jitterR * (n.type === 'ch' ? 0.01 : 2.4);
-      n.vx = 0; n.vy = 0; n.color = CH_COLORS[n.ch] || '#fff'; n.rgb = CH_RGB[n.ch] || '255,255,255';
-      n.degree = 0;
-      nodes.push(n); byId.set(n.id, n); return n;
-    }
-    function link(a, b, type, w) {
-      const na = byId.get(a), nb = byId.get(b);
-      if (!na || !nb || na === nb) return;
-      edges.push({ a: na, b: nb, type: type || 'belong', rest: w || (type === 'bridge' ? 240 : type === 'lab' ? 115 : 88) });
-      na.degree++; nb.degree++;
-    }
-
-    DATA.chapters.forEach(c => addNode({ id: 'ch' + c.id, type: 'ch', ch: c.id, title: c.title, short: c.short, sub: c.sub || c.en, secId: null }));
-    DATA.chapters.forEach(c => {
-      c.sections.forEach(s => {
-        addNode({ id: 'sec' + s.id, type: 'sec', ch: c.id, title: s.title, secId: s.id, secNum: s.num, desc: s.plain || s.text || '' });
-        link('ch' + c.id, 'sec' + s.id, 'belong', 102);
-      });
-    });
-    // 每节挑一条代表公式
-    const firstFormulaPerSec = {};
-    DATA.formulas.forEach(f => {
-      if (!firstFormulaPerSec[f.secId]) firstFormulaPerSec[f.secId] = f;
-      else if (!firstFormulaPerSec[f.secId].label && f.label) firstFormulaPerSec[f.secId] = f;
-    });
-    DATA.formulas.forEach(f => {
-      if (firstFormulaPerSec[f.secId] !== f) return;
-      const secObj = secMap[f.secId]; if (!secObj) return;
-      addNode({ id: 'form' + f.id, type: 'formula', ch: f.chapter, title: f.label || (secObj.title + ' · 公式'), tex: f.tex, sub: f.context, secId: f.secId });
-      link('sec' + f.secId, 'form' + f.id, 'formula', 72);
-    });
-    DATA.terms.forEach(t => {
-      if (!secMap[t.secId]) return;
-      addNode({ id: 'term' + t.id, type: 'term', ch: t.chapter, title: t.term, sub: t.def, secId: t.secId });
-      link('sec' + t.secId, 'term' + t.id, 'term', 76);
-    });
-    sims.forEach(s => {
-      const n = addNode({ id: 'lab' + s.id, type: 'lab', ch: s.ch, title: s.title, sub: s.subtitle || s.desc, simId: s.id, is3D: !!s.is3D, secId: s.sec });
-      if (byId.has('sec' + s.sec)) link('sec' + s.sec, 'lab' + s.id, 'lab', 112);
-      else {
-        // 找同章最近小节挂接
-        const chSecs = DATA.chapters[s.ch - 1].sections;
-        if (chSecs.length) link('sec' + chSecs[0].id, 'lab' + s.id, 'lab', 120);
-      }
-    });
-
-    // 跨章因果星桥：概念标签反查 + 人工精选桥梁
-    const tagIndex = new Map();
-    DATA.chapters.forEach(c => c.sections.forEach(s => {
-      const txt = s.title + ' ' + (s.blocks || []).slice(0, 5).map(b => (b.text || '') + (b.tex || '')).join(' ');
-      CONCEPT_TAGS.forEach(tag => {
-        if (txt.includes(tag)) {
-          if (!tagIndex.has(tag)) tagIndex.set(tag, []);
-          tagIndex.get(tag).push(s.id);
-        }
-      });
-    }));
-    const bridgeSet = new Set();
-    const edgeKey = (a, b) => a < b ? a + '|' + b : b + '|' + a;
-    edges.forEach(e => bridgeSet.add(edgeKey(e.a.id, e.b.id)));
-    tagIndex.forEach(list => {
-      const uniq = Array.from(new Set(list));
-      if (uniq.length < 2 || uniq.length > 7) return;
-      for (let i = 0; i < uniq.length; i++) for (let j = i + 1; j < uniq.length; j++) {
-        const a = byId.get('sec' + uniq[i]), b = byId.get('sec' + uniq[j]);
-        if (!a || !b || a.ch === b.ch) continue;
-        const key = edgeKey(a.id, b.id);
-        if (bridgeSet.has(key)) continue;
-        bridgeSet.add(key);
-        link(a.id, b.id, 'bridge', 250);
-      }
-    });
-    // 精选高价值跨章因果链（确保语义最硬的桥梁存在）
-    const curated = [['sec1-12', 'sec1-13'], ['sec2-17', 'sec4-5'], ['sec2-6', 'sec3-7'], ['sec4-3', 'sec3-11'], ['sec2-13', 'sec4-15'], ['sec1-5', 'sec2-3']];
-    curated.forEach(pair => {
-      if (!byId.has(pair[0]) || !byId.has(pair[1])) return;
-      const key = edgeKey(pair[0], pair[1]);
-      if (bridgeSet.has(key)) return;
-      bridgeSet.add(key);
-      link(pair[0], pair[1], 'bridge', 220);
-    });
-
-    // 邻接表（用于 hover 高亮与详情页关联跳转）
-    const adj = new Map(nodes.map(n => [n.id, []]));
-    edges.forEach(e => { adj.get(e.a.id).push({ node: e.b, edge: e }); adj.get(e.b.id).push({ node: e.a, edge: e }); });
-
-    // 预松弛 260 步，让初始星图稳定优美
-    function stepPhysics(alpha) {
-      const vis = visibleFilter;
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i]; if (!a.visible) continue;
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j]; if (!b.visible) continue;
-          const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 40, d = Math.sqrt(d2);
-          if (d > 360) continue;
-          let f = (1900 + (a.r + b.r) * 80) / d2 * alpha;
-          const minD = a.r + b.r + 16;
-          if (d < minD) f += (minD - d) * 0.08 * alpha;
-          const fx = dx / d * f, fy = dy / d * f;
-          a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
-        }
-      }
-      edges.forEach(e => {
-        if (!e.a.visible || !e.b.visible) return;
-        const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1;
-        const k = e.type === 'bridge' ? 0.0018 : 0.012;
-        const f = (d - e.rest) * k * alpha;
-        const fx = dx / d * f, fy = dy / d * f;
-        e.a.vx += fx; e.a.vy += fy; e.b.vx -= fx; e.b.vy -= fy;
-      });
-      nodes.forEach(n => {
-        if (!n.visible) return;
-        const c = CH_POS[n.ch] || [0, 0];
-        const g = n.type === 'ch' ? 0.025 : 0.0035;
-        n.vx += (c[0] - n.x) * g * alpha; n.vy += (c[1] - n.y) * g * alpha;
-        n.vx *= 0.78; n.vy *= 0.78;
-        if (!n.dragging) { n.x += n.vx; n.y += n.vy; }
-      });
-    }
-
-    const S = {
-      chFilter: 0, showSec: true, showLab: true, showTerm: true, showFormula: true, showBridge: true,
-      hover: null, selected: null, query: '', highlight3D: false,
-      cam: { x: 0, y: 0, zoom: 0.85 }, fly: null,
-      destroy: null
-    };
-    nodes.forEach(n => { n.visible = true; });
-    function visibleFilter() {
-      nodes.forEach(n => {
-        let v = true;
-        if (n.type === 'sec') v = S.showSec;
-        else if (n.type === 'lab') v = S.showLab;
-        else if (n.type === 'term') v = S.showTerm;
-        else if (n.type === 'formula') v = S.showFormula;
-        n.visible = v;
-      });
-    }
-    for (let k = 0; k < 260; k++) stepPhysics(1);
-    nodes.forEach(n => { n.vx = n.vy = 0; });
-
-    // DOM 骨架
-    root.innerHTML =
-      `<section class="gx-page">
-         <div class="gx-head">
-           <div>
-             <span class="kicker">KNOWLEDGE CONSTELLATION · 跨章知识星系</span>
-             <h1>四象星图 · 全册物理关系宇宙</h1>
-             <p class="gx-lead">把热、电、磁、光的 <b>${DATA.chapters.reduce((a, c) => a + c.sections.length, 0)}</b> 个小节、<b>${sims.length}</b> 个实验、公式与名词连成一片星系。金色细线是跨章“因果星桥”——拖拽任意星体扯动整个知识网络，双击飞入它的轨道。</p>
-           </div>
-           <div class="gx-head-actions">
-             <button type="button" class="btn btn-primary" data-gx="roam">✦ 随机漫游</button>
-             <button type="button" class="btn btn-ghost" data-gx="focus3d">◈ 点亮 3D 剧场</button>
-           </div>
-         </div>
-         <div class="gx-toolbar">
-           <div class="gx-chips" data-role="chips">
-             <button type="button" class="gx-chip on" data-chf="0">全星域</button>
-             <button type="button" class="gx-chip" data-chf="1" style="--c:#f47a3c"><i></i>热</button>
-             <button type="button" class="gx-chip" data-chf="2" style="--c:#38bdf8"><i></i>电</button>
-             <button type="button" class="gx-chip" data-chf="3" style="--c:#8b7cff"><i></i>磁</button>
-             <button type="button" class="gx-chip" data-chf="4" style="--c:#f5b83d"><i></i>光</button>
-           </div>
-           <div class="gx-types" data-role="types">
-             <label><input type="checkbox" data-t="sec" checked>小节</label>
-             <label><input type="checkbox" data-t="lab" checked>实验</label>
-             <label><input type="checkbox" data-t="formula" checked>公式</label>
-             <label><input type="checkbox" data-t="term" checked>名词</label>
-             <label><input type="checkbox" data-t="bridge" checked>跨章星桥</label>
-           </div>
-           <div class="gx-search-wrap">
-             <input type="search" class="gx-search" placeholder="搜索星体：磁畴、双折射、德拜…回车直飞" aria-label="搜索星图节点">
-             <div class="gx-suggest" hidden></div>
-           </div>
-         </div>
-         <div class="gx-stage-wrap">
-           <div class="gx-canvas-box">
-             <canvas class="gx-canvas" tabindex="0" aria-label="四象知识星图画布"></canvas>
-             <div class="gx-legend">
-               <span><i class="lg-dot" style="width:12px;height:12px"></i>章核</span>
-               <span><i class="lg-dot" style="width:8px;height:8px"></i>小节</span>
-               <span><i class="lg-dia"></i>实验（带 3D 光环为三维模型）</span>
-               <span><i class="lg-sq"></i>公式</span>
-               <span><i class="lg-dot" style="width:5px;height:5px"></i>名词</span>
-               <span class="gx-bridge-key"><i></i>跨章星桥</span>
-             </div>
-             <div class="gx-float-hint">滚轮缩放 · 拖背景平移 · 拖星体拉扯网络 · 双击飞入</div>
-             <div class="gx-tip" hidden></div>
-             <button type="button" class="gx-reset-btn" data-gx="resetView">复位星系视角</button>
-           </div>
-           <aside class="gx-inspector" data-role="inspector">
-             <div class="gx-ins-empty">
-               <div class="gx-orb"></div>
-               <h3>点击一颗星，读取它的物理档案</h3>
-               <p>每一颗星都挂着教材原文、公式、名词或交互实验。你可以顺藤摸瓜点它的邻居，或去它所属的章节刷题。</p>
-               <div class="gx-quick-picks">
-                 <button type="button" data-pick="sec3-10">磁畴与技术磁化</button>
-                 <button type="button" data-pick="labmeissner3d">3D 迈斯纳效应</button>
-                 <button type="button" data-pick="sec4-15">非线性二倍频</button>
-                 <button type="button" data-pick="sec1-12">非谐热膨胀</button>
-               </div>
-             </div>
-           </aside>
-         </div>
-       </section>`;
-
-    const canvas = root.querySelector('.gx-canvas');
-    const box = canvas.parentElement;
-    const ctx2d = canvas.getContext('2d');
-    const tipEl = root.querySelector('.gx-tip');
-    const insEl = root.querySelector('[data-role="inspector"]');
-    const searchEl = root.querySelector('.gx-search');
-    const suggestEl = root.querySelector('.gx-suggest');
-
-    let W = 900, H = 620, dpr = 1, raf = 0, destroyed = false, lastT = performance.now(), liveEnergy = 0.12;
-    const starsBg = [];
-    for (let i = 0; i < 170; i++) starsBg.push({ x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 1.2, ph: Math.random() * 6.28, depth: 0.2 + Math.random() * 0.5 });
-
-    function fitZoom() {
-      if (W < 640) return Math.max(0.22, W / 1480);
-      return Math.min(1, Math.max(0.5, Math.min(W / 1320, H / 960)));
-    }
-    function resize() {
-      const r = box.getBoundingClientRect();
-      W = Math.max(260, r.width); H = Math.max(420, r.height);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    }
-    const ro = new ResizeObserver(resize); ro.observe(box); resize();
-    // 初始视角适配容器
-    S.cam.zoom = fitZoom();
-    S.cam.x = 0; S.cam.y = 0;
-
-    function toScreen(wx, wy) { return [(wx - S.cam.x) * S.cam.zoom + W / 2, (wy - S.cam.y) * S.cam.zoom + H / 2]; }
-    function toWorld(sx, sy) { return [(sx - W / 2) / S.cam.zoom + S.cam.x, (sy - H / 2) / S.cam.zoom + S.cam.y]; }
-
-    function flyTo(x, y, zoom, dur) {
-      S.fly = { x0: S.cam.x, y0: S.cam.y, z0: S.cam.zoom, x1: x, y1: y, z1: zoom, t: 0, dur: dur || 0.75 };
-    }
-
-    function nodeMatchesFilter(n) {
-      if (S.chFilter && n.ch !== S.chFilter) return 0.13;
-      if (S.highlight3D && !(n.type === 'lab' && n.is3D) && n.type !== 'ch') {
-        // 关联小节保留半亮
-        return n.type === 'sec' ? 0.55 : 0.12;
-      }
-      if (S.query) {
-        const q = S.query.toLowerCase();
-        const hit = (n.title + ' ' + (n.sub || '') + ' ' + (n.tex || '')).toLowerCase().includes(q);
-        if (!hit && n.type !== 'ch') return 0.16;
-      }
-      return 1;
-    }
-
-    function draw(now) {
-      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx2d.clearRect(0, 0, W, H);
-      // 深空底色与四大星云团
-      const bg = ctx2d.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, '#070d19'); bg.addColorStop(0.5, '#0b1222'); bg.addColorStop(1, '#080d18');
-      ctx2d.fillStyle = bg; ctx2d.fillRect(0, 0, W, H);
-      [1, 2, 3, 4].forEach(ch => {
-        const p = toScreen(CH_POS[ch][0], CH_POS[ch][1]);
-        const rad = 380 * S.cam.zoom;
-        const g = ctx2d.createRadialGradient(p[0], p[1], 10, p[0], p[1], rad);
-        g.addColorStop(0, `rgba(${CH_RGB[ch]},${S.chFilter && S.chFilter !== ch ? 0.03 : 0.12})`);
-        g.addColorStop(1, `rgba(${CH_RGB[ch]},0)`);
-        ctx2d.fillStyle = g; ctx2d.beginPath(); ctx2d.arc(p[0], p[1], rad, 0, 6.283); ctx2d.fill();
-      });
-      // 远景视差星点
-      const t = now / 1000;
-      starsBg.forEach(s => {
-        const x = ((s.x * W - S.cam.x * s.depth * 0.12) % W + W) % W;
-        const y = ((s.y * H - S.cam.y * s.depth * 0.12) % H + H) % H;
-        const a = 0.2 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.5 + s.ph));
-        ctx2d.fillStyle = `rgba(210,228,255,${a})`;
-        ctx2d.beginPath(); ctx2d.arc(x, y, s.r, 0, 6.28); ctx2d.fill();
-      });
-
-      const hoverN = S.hover, selN = S.selected;
-      const focusSet = new Set();
-      const focusNode = hoverN || selN;
-      if (focusNode) {
-        focusSet.add(focusNode.id);
-        adj.get(focusNode.id).forEach(l => focusSet.add(l.node.id));
-      }
-
-      // 连线
-      edges.forEach(e => {
-        if (!e.a.visible || !e.b.visible) return;
-        if (e.type === 'bridge' && !S.showBridge) return;
-        const pa = toScreen(e.a.x, e.a.y), pb = toScreen(e.b.x, e.b.y);
-        let alpha = e.type === 'belong' ? 0.2 : e.type === 'lab' ? 0.48 : e.type === 'bridge' ? 0.24 : 0.14;
-        let color = `rgba(${e.a.rgb},${alpha})`, width = 1;
-        if (focusNode) {
-          const isIncident = e.a === focusNode || e.b === focusNode;
-          if (isIncident) { alpha = 0.92; width = e.type === 'bridge' ? 2.2 : 1.8; color = `rgba(${focusNode.rgb},${alpha})`; }
-          else alpha = 0.035;
-        } else if (e.type === 'bridge') color = `rgba(255,210,120,${alpha})`;
-        ctx2d.strokeStyle = color; ctx2d.lineWidth = width;
-        if (e.type === 'bridge') ctx2d.setLineDash([5, 5]); else if (e.type === 'lab') ctx2d.setLineDash([3, 3]); else ctx2d.setLineDash([]);
-        ctx2d.beginPath(); ctx2d.moveTo(pa[0], pa[1]); ctx2d.lineTo(pb[0], pb[1]); ctx2d.stroke();
-      });
-      ctx2d.setLineDash([]);
-
-      // 节点（先画普通星体，再画星域核心，保证核心不被遮挡）
-      const labelQueue = [];
-      const sortedNodes = nodes.slice().sort((a, b) => (a.type === 'ch' ? 1 : 0) - (b.type === 'ch' ? 1 : 0));
-      sortedNodes.forEach(n => {
-        if (!n.visible) return;
-        const p = toScreen(n.x, n.y), r = Math.max(2.2, n.r * Math.sqrt(S.cam.zoom));
-        let alpha = nodeMatchesFilter(n);
-        if (focusNode && !focusSet.has(n.id)) alpha *= 0.18;
-        ctx2d.save(); ctx2d.globalAlpha = alpha;
-
-        // 3D 光环 / 脉冲环
-        if (n.type === 'lab' && n.is3D) {
-          ctx2d.strokeStyle = `rgba(${n.rgb},${0.35 + 0.25 * Math.sin(t * 3 + n.x)})`; ctx2d.lineWidth = 1.4;
-          ctx2d.beginPath(); ctx2d.arc(p[0], p[1], r + 5 + Math.sin(t * 2.5 + n.y) * 1.4, 0, 6.283); ctx2d.stroke();
-        }
-        if (n === focusNode || n.type === 'ch' || (n.type === 'lab')) {
-          const g = ctx2d.createRadialGradient(p[0], p[1], r * 0.3, p[0], p[1], r * 3.6);
-          g.addColorStop(0, `rgba(${n.rgb},0.42)`); g.addColorStop(1, `rgba(${n.rgb},0)`);
-          ctx2d.fillStyle = g; ctx2d.beginPath(); ctx2d.arc(p[0], p[1], r * 3.6, 0, 6.28); ctx2d.fill();
-        }
-
-        if (n.type === 'lab') {
-          // 菱形实验星（局部变换用独立 save/restore，绝不污染后续坐标系）
-          ctx2d.save();
-          ctx2d.translate(p[0], p[1]); ctx2d.rotate(Math.PI / 4);
-          ctx2d.fillStyle = n.is3D ? n.color : '#0d1728'; ctx2d.strokeStyle = n.color; ctx2d.lineWidth = 2;
-          const sz = r * 0.92;
-          ctx2d.beginPath(); ctx2d.rect(-sz, -sz, sz * 2, sz * 2); ctx2d.fill(); ctx2d.stroke();
-          ctx2d.restore();
-        } else if (n.type === 'formula') {
-          ctx2d.fillStyle = '#111c30'; ctx2d.strokeStyle = n.color; ctx2d.lineWidth = 1.6;
-          ctx2d.beginPath(); ctx2d.rect(p[0] - r * 0.8, p[1] - r * 0.8, r * 1.6, r * 1.6); ctx2d.fill(); ctx2d.stroke();
-        } else {
-          ctx2d.fillStyle = n.type === 'ch' ? n.color : (n.type === 'term' ? '#1a2942' : n.color);
-          ctx2d.beginPath(); ctx2d.arc(p[0], p[1], r, 0, 6.283); ctx2d.fill();
-          if (n.type === 'term') { ctx2d.strokeStyle = `rgba(${n.rgb},.8)`; ctx2d.lineWidth = 1.2; ctx2d.stroke(); }
-          if (n.type === 'ch') {
-            ctx2d.fillStyle = '#08101e'; ctx2d.font = '800 16px "Noto Serif SC","Songti SC",serif'; ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
-            ctx2d.fillText(n.short, p[0], p[1]);
-          }
-        }
-        ctx2d.restore();
-        labelQueue.push({ n, p, r, alpha });
-      });
-
-      // 标签防碰撞：按优先级放置，重叠的低优先级标签自动隐藏，保持星图干净
-      const prio = n => n.type === 'ch' ? 0 : (n === focusNode ? 1 : focusSet.has(n.id) ? 2 : n.type === 'lab' ? 3 : n.type === 'sec' ? 4 : 5);
-      labelQueue.sort((a, b) => prio(a.n) - prio(b.n));
-      const placed = [];
-      labelQueue.forEach(({ n, p, r, alpha }) => {
-        if (alpha < 0.2) return;
-        const showLabel = n.type === 'ch' || n === focusNode || focusSet.has(n.id) || (n.type === 'lab' && S.cam.zoom > 0.5) || (n.type === 'sec' && S.cam.zoom > 0.62) || (n.type !== 'sec' && S.cam.zoom > 1.25 && S.chFilter === n.ch);
-        if (!showLabel) return;
-        const text = n.type === 'ch' ? (S.cam.zoom < 0.45 ? (n.short || n.title) : n.title + '星域') : (n.title.length > 15 ? n.title.slice(0, 14) + '…' : n.title);
-        const fs = n.type === 'ch' ? (S.cam.zoom < 0.45 ? 12 : 15) : Math.max(10, Math.min(13, 11.5 * Math.sqrt(S.cam.zoom)));
-        ctx2d.font = `${n.type === 'ch' ? 700 : n.type === 'lab' ? 600 : 500} ${fs}px "Noto Serif SC","Noto Sans SC","Microsoft YaHei",serif`;
-        const tw = ctx2d.measureText(text).width;
-        const ly = n.type === 'ch' ? p[1] - r - 8 - 15 : p[1] + r + 6;
-        const box = [p[0] - tw / 2 - 5, ly - 2, tw + 10, fs + 8];
-        if (n.type !== 'ch' && n !== focusNode) {
-          for (const b of placed) {
-            if (box[0] < b[0] + b[2] && box[0] + box[2] > b[0] && box[1] < b[1] + b[3] && box[1] + box[3] > b[1]) return;
-          }
-        }
-        placed.push(box);
-        ctx2d.save();
-        ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'top';
-        ctx2d.fillStyle = 'rgba(4,10,20,.74)';
-        ctx2d.beginPath(); if (ctx2d.roundRect) ctx2d.roundRect(box[0], ly - 2, box[2], fs + 6, 4); else ctx2d.rect(box[0], ly - 2, box[2], fs + 6); ctx2d.fill();
-        ctx2d.fillStyle = n.type === 'ch' ? n.color : n.type === 'lab' ? n.color : 'rgba(225,237,255,.9)';
-        ctx2d.fillText(text, p[0], n.type === 'ch' ? ly : p[1] + r + 8);
-        ctx2d.restore();
-      });
-    }
-
-    function loop(now) {
-      if (destroyed) return;
-      raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.04, (now - lastT) / 1000); lastT = now;
-      // 拖动或能量未散时跑轻微物理演化
-      if (liveEnergy > 0.01) {
-        stepPhysics(liveEnergy);
-        liveEnergy *= 0.96;
-      }
-      if (S.fly) {
-        S.fly.t += dt;
-        const k = Math.min(1, S.fly.t / S.fly.dur), e = 1 - Math.pow(1 - k, 3);
-        S.cam.x = S.fly.x0 + (S.fly.x1 - S.fly.x0) * e;
-        S.cam.y = S.fly.y0 + (S.fly.y1 - S.fly.y0) * e;
-        S.cam.zoom = S.fly.z0 + (S.fly.z1 - S.fly.z0) * e;
-        if (k >= 1) S.fly = null;
-      }
-      draw(now);
-    }
-    raf = requestAnimationFrame(loop);
-
-    // 指针交互
-    const pointers = new Map();
-    let dragMode = null, dragNode = null, downPos = [0, 0], moved = 0, lastPt = [0, 0], pinchD = 0;
-    function localPos(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
-    function pickNode(sx, sy) {
-      const [wx, wy] = toWorld(sx, sy);
-      let best = null, bestD = Infinity;
-      for (const n of nodes) {
-        if (!n.visible) continue;
-        const d = Math.hypot(n.x - wx, n.y - wy);
-        const hitR = Math.max(11 / S.cam.zoom, n.r + 5 / S.cam.zoom);
-        if (d < hitR && d < bestD) { best = n; bestD = d; }
-      }
-      return best;
-    }
-    canvas.addEventListener('pointerdown', e => {
-      canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, localPos(e));
-      S.fly = null;
-      if (pointers.size === 2) {
-        const p = Array.from(pointers.values());
-        pinchD = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
-        dragMode = 'pinch'; return;
-      }
-      const pos = localPos(e), n = pickNode(pos[0], pos[1]);
-      downPos = pos; lastPt = pos; moved = 0;
-      if (n) { dragMode = 'node'; dragNode = n; n.dragging = true; liveEnergy = Math.max(liveEnergy, 0.55); }
-      else dragMode = 'pan';
-    });
-    canvas.addEventListener('pointermove', e => {
-      const pos = localPos(e);
-      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos);
-      if (dragMode === 'pinch' && pointers.size >= 2) {
-        const p = Array.from(pointers.values());
-        const nd = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
-        if (pinchD > 0) S.cam.zoom = clampZoom(S.cam.zoom * nd / pinchD);
-        pinchD = nd; return;
-      }
-      if (dragMode === 'node' && dragNode) {
-        const dx = pos[0] - lastPt[0], dy = pos[1] - lastPt[1];
-        moved += Math.abs(dx) + Math.abs(dy);
-        dragNode.x += dx / S.cam.zoom; dragNode.y += dy / S.cam.zoom;
-        lastPt = pos; liveEnergy = Math.max(liveEnergy, 0.45);
-        return;
-      }
-      if (dragMode === 'pan') {
-        const dx = pos[0] - lastPt[0], dy = pos[1] - lastPt[1];
-        moved += Math.abs(dx) + Math.abs(dy);
-        S.cam.x -= dx / S.cam.zoom; S.cam.y -= dy / S.cam.zoom; lastPt = pos;
-        return;
-      }
-      const n = pickNode(pos[0], pos[1]);
-      S.hover = n;
-      canvas.style.cursor = n ? 'pointer' : 'grab';
-      if (n) {
-        tipEl.hidden = false;
-        tipEl.style.left = Math.min(W - 210, pos[0] + 14) + 'px';
-        tipEl.style.top = Math.max(10, pos[1] - 46) + 'px';
-        tipEl.innerHTML = `<b style="color:${n.color}">${TYPE_LABEL[n.type]}${n.is3D ? ' · 3D' : ''}</b><span>${esc(n.title)}</span>`;
-      } else tipEl.hidden = true;
-    });
-    function endPointer(e) {
-      pointers.delete(e.pointerId);
-      if (dragNode) { dragNode.dragging = false; dragNode = null; }
-      if (moved < 6 && e.type === 'pointerup') {
-        const pos = localPos(e), n = pickNode(pos[0], pos[1]);
-        if (n) selectNode(n); else if (dragMode === 'pan') { /* click background keeps inspector */ }
-      }
-      if (pointers.size === 0) dragMode = null;
-      pinchD = 0;
-    }
-    canvas.addEventListener('pointerup', endPointer);
-    canvas.addEventListener('pointercancel', endPointer);
-    canvas.addEventListener('pointerleave', () => { if (!dragMode) { S.hover = null; tipEl.hidden = true; } });
-    canvas.addEventListener('dblclick', e => {
-      const pos = localPos(e), n = pickNode(pos[0], pos[1]);
-      if (n) { selectNode(n); flyTo(n.x, n.y, Math.max(1.35, S.cam.zoom), 0.75); }
-    });
-    canvas.addEventListener('wheel', e => {
-      e.preventDefault();
-      const pos = localPos(e), [wx, wy] = toWorld(pos[0], pos[1]);
-      const nz = clampZoom(S.cam.zoom * Math.exp(-e.deltaY * 0.0012));
-      S.cam.zoom = nz;
-      S.cam.x = wx - (pos[0] - W / 2) / nz; S.cam.y = wy - (pos[1] - H / 2) / nz;
-      S.fly = null;
-    }, { passive: false });
-    function clampZoom(z) { return Math.max(0.2, Math.min(3.2, z)); }
-
-    function selectNode(n) {
-      S.selected = n; liveEnergy = Math.max(liveEnergy, 0.16);
-      const neighbors = adj.get(n.id).slice().sort((a, b) => b.node.r - a.node.r);
-      let body = '', actions = '', extraClass = n.is3D ? ' is-3d' : '';
-      if (n.type === 'ch') {
-        const chData = DATA.chapters[n.ch - 1];
-        const secs = chData.sections;
-        body = `<p class="gx-p">${esc(chData.lead || chData.desc || n.sub || '')}</p>
-          <div class="gx-kv"><span>全章小节</span><b>${secs.length} 节</b></div>`;
-        actions = `<a class="btn btn-primary gx-full" href="#/learn/${n.ch}">进入第${n.ch}章知识长卷</a>`;
-      } else if (n.type === 'sec') {
-        const sObj = secMap[n.secId];
-        const firstP = ((sObj.blocks || []).find(b => b.t === 'p' && b.text) || {}).text || '';
-        body = `<div class="gx-meta-line">第 ${n.ch} 章 · §${esc(sObj.id)} · ${esc(sObj.title)}</div>
-          <div class="gx-rich">${firstP ? renderInline(firstP.slice(0, 360)) : esc(stripMd(n.sub).slice(0, 260))}</div>`;
-        actions = `<a class="btn btn-primary gx-full" href="#/learn/${n.ch}/${n.secId}">阅读原文 §${esc(n.secId)}</a>
-          <button type="button" class="btn btn-ghost gx-full" data-flash-ch="${n.ch}" data-flash-sec="${esc(n.secId)}">⚡ 闪考本章相关题</button>`;
-      } else if (n.type === 'lab') {
-        const s = SIMS[n.simId];
-        body = `<div class="gx-formula-box">${renderMath(s.formula, true)}</div>
-          <p class="gx-p">${esc(s.desc)}</p>`;
-        actions = `<a class="btn btn-primary gx-full" href="#/lab/${n.simId}">进入${n.is3D ? ' 3D 微观剧场' : '交互实验'}</a>` + (s.sec && secMap[s.sec] ? `<a class="btn btn-ghost gx-full" href="#/learn/${s.ch}/${s.sec}">联动阅读 §${esc(s.sec)}</a>` : '');
-      } else if (n.type === 'formula') {
-        body = `<div class="gx-formula-box">${renderMath(n.tex, true)}</div><p class="gx-p">${renderInline(n.sub || '')}</p>`;
-        actions = `<a class="btn btn-primary gx-full" href="#/learn/${n.ch}/${n.secId}">去对应小节 §${esc(n.secId)} 看推导</a>`;
-      } else {
-        body = `<div class="gx-rich">${renderInline(n.sub || '')}</div>`;
-        actions = `<a class="btn btn-primary gx-full" href="#/learn/${n.ch}/${n.secId}">去 §${esc(n.secId)} 阅读原文</a>
-          <a class="btn btn-ghost gx-full" href="#/terms">去名词翻牌卡复习</a>`;
-      }
-      const nbHtml = neighbors.slice(0, 9).map(l => `<button type="button" class="gx-nb" data-nbid="${esc(l.node.id)}"><i style="background:${l.node.color}"></i><span>${esc(l.node.title)}</span><small>${TYPE_LABEL[l.node.type]}</small></button>`).join('');
-      insEl.innerHTML =
-        `<div class="gx-card${extraClass}">
-           <div class="gx-card-top"><span class="gx-badge" style="--c:${n.color}">${TYPE_LABEL[n.type]}${n.is3D ? ' · 3D 实时' : ''}</span><span class="gx-ch-dot" style="color:${n.color}">第 ${n.ch} 章</span></div>
-           <h3>${esc(n.title)}</h3>
-           ${body}
-           <div class="gx-actions">${actions}</div>
-           <div class="gx-nbs"><h4>相邻星体（${neighbors.length} 条引力连线）</h4><div class="gx-nb-list">${nbHtml || '<span class="gx-none">暂无邻近星体</span>'}</div></div>
-         </div>`;
-    }
-
-    // 事件委托（筛选 / 随机 / 3D 聚焦 / 关联跳转 / 闪考）
-    root.addEventListener('click', e => {
-      const chBtn = e.target.closest('[data-chf]');
-      if (chBtn) {
-        S.chFilter = Number(chBtn.dataset.chf);
-        root.querySelectorAll('[data-chf]').forEach(b => b.classList.toggle('on', b === chBtn));
-        return;
-      }
-      const act = e.target.closest('[data-gx]');
-      if (act) {
-        const k = act.dataset.gx;
-        if (k === 'roam') {
-          const pool = nodes.filter(n => (n.type === 'sec' || n.type === 'lab') && n.visible);
-          const n = pool[Math.floor(Math.random() * pool.length)];
-          selectNode(n); flyTo(n.x, n.y, 1.35, 0.9);
-        } else if (k === 'focus3d') {
-          S.highlight3D = !S.highlight3D; act.classList.toggle('on', S.highlight3D);
-          flyTo(0, 0, fitZoom(), 0.8);
-        } else if (k === 'resetView') {
-          S.cam.x = 0; S.cam.y = 0; flyTo(0, 0, fitZoom(), 0.6);
-        }
-        return;
-      }
-      const pk = e.target.closest('[data-pick]');
-      if (pk) { const n = byId.get(pk.dataset.pick); if (n) { selectNode(n); flyTo(n.x, n.y, 1.3, 0.85); } return; }
-      const nb = e.target.closest('[data-nbid]');
-      if (nb) { const n = byId.get(nb.dataset.nbid); if (n) { selectNode(n); flyTo(n.x, n.y, Math.max(1.15, S.cam.zoom), 0.7); } return; }
-      const fl = e.target.closest('[data-flash-ch]');
-      if (fl && window.MPP_EX) {
-        window.MPP_EX.openFlash({ ch: Number(fl.dataset.flashCh), sec: fl.dataset.flashSec || '' });
-      }
-    });
-    root.addEventListener('change', e => {
-      const cb = e.target.closest('input[data-t]'); if (!cb) return;
-      const k = cb.dataset.t;
-      if (k === 'sec') S.showSec = cb.checked;
-      if (k === 'lab') S.showLab = cb.checked;
-      if (k === 'formula') S.showFormula = cb.checked;
-      if (k === 'term') S.showTerm = cb.checked;
-      if (k === 'bridge') S.showBridge = cb.checked;
-      visibleFilter(); liveEnergy = 0.25;
-    });
-
-    function searchMatches(q) {
-      q = q.trim().toLowerCase(); if (!q) return [];
-      return nodes.filter(n => n.type !== 'ch' && (n.title.toLowerCase().includes(q) || (n.sub || '').toLowerCase().includes(q) || (n.tex || '').toLowerCase().includes(q)))
-        .sort((a, b) => (b.title.toLowerCase().startsWith(q) ? 1 : 0) - (a.title.toLowerCase().startsWith(q) ? 1 : 0)).slice(0, 8);
-    }
-    searchEl.addEventListener('input', () => {
-      S.query = searchEl.value.trim();
-      const list = searchMatches(S.query);
-      suggestEl.hidden = !list.length;
-      suggestEl.innerHTML = list.map(n => `<button type="button" data-sug="${esc(n.id)}"><i style="background:${n.color}"></i><span>${esc(n.title)}</span><small>${TYPE_LABEL[n.type]}</small></button>`).join('');
-    });
-    searchEl.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        const list = searchMatches(S.query);
-        if (list.length) { const n = list[0]; selectNode(n); flyTo(n.x, n.y, 1.4, 0.85); suggestEl.hidden = true; searchEl.blur(); }
-      } else if (e.key === 'Escape') { searchEl.value = ''; S.query = ''; suggestEl.hidden = true; }
-    });
-    suggestEl.addEventListener('click', e => {
-      const b = e.target.closest('[data-sug]'); if (!b) return;
-      const n = byId.get(b.dataset.sug); if (n) { selectNode(n); flyTo(n.x, n.y, 1.4, 0.85); }
-      suggestEl.hidden = true; searchEl.blur();
-    });
-
-    return function cleanup() {
-      destroyed = true; cancelAnimationFrame(raf); ro.disconnect();
-    };
+  const SESSION='mpp_sixiang_galaxy_tab_v1';
+  const demos={'1-12':'晶格振动与膨胀','2-3':'电子在晶格中散射','3-6':'磁矩在外场和热运动下转动','4-12':'入射光与两侧拉曼散射光'};
+  let resume;
+  try{resume=JSON.parse(sessionStorage.getItem(SESSION));}catch{}
+  function returnLink(name){
+    document.getElementById('os-return')?.remove();
+    if(!resume||name==='galaxy')return;
+    if(name==='home')return;
+    const banner=document.createElement('div');
+    banner.id='os-return';
+    const a=document.createElement('a');
+    a.href='#/galaxy';
+    a.textContent='↶ 返回星图'+(resume.caption?' · '+resume.caption:'');
+    const close=document.createElement('button');
+    close.type='button';close.textContent='×';close.setAttribute('aria-label','收起返回入口');
+    close.onclick=()=>banner.remove();
+    banner.append(a,close);document.body.append(banner);
   }
 
-  window.MPP_GALAXY = { mount };
+  function mount(root,{renderInline:rich,renderMath,store,save,exam,hasDerivation}){
+    const labs=Object.values(window.MPP_SIMS).filter(l=>l?.mount);
+    const systems=DATA.chapters.map(c=>({...c,color:colors[c.id-1],sections:c.sections.map(s=>{
+      const [name,note]=notes[s.id];
+      const qs=exam.filter(q=>q.src===s.id);
+      return {...s,name,note,ch:c.id,color:colors[c.id-1],qs,deriv:qs.filter(hasDerivation),
+        labs:labs.filter(l=>l.sec===s.id),terms:DATA.terms.filter(t=>t.secId===s.id),
+        formulas:DATA.formulas.filter(f=>f.secId===s.id)};
+    })}));
+    const sections=systems.flatMap(s=>s.sections), section=id=>sections.find(s=>s.id===id);
+    const paths=tours.map(t=>({...t,stops:t.stops.map((s,i)=>({...s,key:t.id+'_'+i}))}));
+    const allStops=paths.flatMap(t=>t.stops);
+    const memory=store.galaxy=Object.assign({recall:{},cursor:{},finished:{}},store.galaxy||{});
+    const wrong=exam.filter(q=>store.q.wrong.includes(q.id));
+    const missed=()=>allStops.filter(s=>memory.recall[s.key]==='review');
+    const state=id=>{
+      if(wrong.some(q=>q.src===id)||missed().some(s=>s.sec===id))return 'review';
+      if(allStops.some(s=>s.sec===id&&memory.recall[s.key]==='yes'))return 'yes';
+      return '';
+    };
+    const btn=(act,text,cls='',tip='')=>`<button type="button" data-go="${act}" class="${cls}" ${tip?`title="${tip}" aria-label="${tip}"`:''}>${text}</button>`;
+    const jump=(href,title,cls='')=>`<a href="#/${href}" class="os-link ${cls}">${title}</a>`;
+    const marker=ch=>`<i style="--star:${colors[ch-1]}"></i>`;
+    const num=i=>String(i).padStart(2,'0');
+    const icon=d=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    const arrow=icon('M4 12h16m-6-6 6 6-6 6');
+    const searchIcon=icon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6');
+    const pauseIcon=icon('M8 5v14M16 5v14'),playIcon=icon('M6 4l13 8-13 8Z');
+    document.body.classList.add('os-active');
+    root.innerHTML=`<section class="os-shell">
+      <div class="os-viewport">
+        <canvas tabindex="0" aria-label="三维知识星图。方向键旋转，加减号缩放，Home 返回全景，也可用目录选点。"></canvas>
+        <div class="os-heading">
+          <div><small>01 — 04　 /　 MATERIALS PHYSICS</small><h1>知识星图</h1></div>
+          <div class="os-search">${searchIcon}<input type="search" placeholder="搜索小节、名词、公式…" aria-label="搜索星图"><div class="os-results" hidden></div></div>
+        </div>
+        <div class="os-locator"></div>
+        <div class="os-tools">
+          ${btn('wide',icon('M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5'),'','展开或收起星空')}
+          ${btn('pause',pauseIcon,'','暂停动效')}
+          ${btn('plus','＋','','放大')}${btn('minus','−','','缩小')}
+          ${btn('reset',icon('M3 11a9 9 0 1 1 2 7M3 5v6h6'),'','复位当前视角')}
+        </div>
+        <div class="os-dock">
+          ${btn('home','全景')}${systems.map(s=>btn('ch:'+s.id,marker(s.id)+s.short)).join('')}
+          ${btn('random',icon('M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-5c1-2 2-3 4-3h3m-3-3 3 3-3 3'),'','随机飞向一个小节')}
+        </div>
+        <div class="os-hint">拖动旋转　·　滚轮缩放　·　点击星体飞入</div>
+      </div>
+      <aside class="os-panel" aria-label="知识星图导航">
+        <nav class="os-tabs"></nav>
+        <div class="os-resume"></div>
+        <div class="os-content"></div>
+      </aside>
+    </section>`;
+    const $=s=>root.querySelector(s);
+    const panel=$('.os-content'),search=$('input'),results=$('.os-results'),tabs=$('.os-tabs');
+    const space=window.MPP_SPACE($('canvas'),systems,{state,select(n){
+      if(view.mode==='flight'&&view.overview){
+        const i=view.path.stops.findIndex(s=>s.sec===n.id);
+        if(i>=0){
+          if(i===view.step)dispatch('overview');
+          else dispatch('stop:'+i);
+          return;
+        }
+      }
+      if(n.kind==='sat')dispatch(n.action);
+      else if(n.kind==='section')dispatch('sec:'+n.id);
+      else if(n.kind==='core')dispatch('ch:'+n.ch);
+      else dispatch('home');
+    }});
+    let view={mode:'tours'}, filter='all', detour, previous;
+
+    // Store identifiers only. Rebuild the route and its text from the local course on return.
+    function snapshot(){
+      const {path,...fields}=view;
+      return {fields,route:path?.id,keys:path?.stops.map(s=>s.key),filter,space:space.snapshot(),scroll:panel.scrollTop};
+    }
+    function unpack(record){
+      if(!record?.fields)return;
+      const {mode,sec,ch,tab,step,open,qid,count,overview}=record.fields;
+      if(!['flight','finish','section','index','review','tours','derive'].includes(mode))return;
+      if(ch&&!systems.some(c=>c.id===ch))return;
+      if(['section','derive'].includes(mode)&&!section(sec))return;
+      if(mode==='derive'&&!section(sec).deriv.some(q=>q.id===qid&&Number.isInteger(count)&&count>=0&&count<=q.steps.length))return;
+      const next={mode,ch,sec,tab,qid,count};
+      if(mode==='flight'||mode==='finish'){
+        const path=record.route==='review'?{id:'review',title:'回看航线',stops:(record.keys||[]).map(k=>allStops.find(s=>s.key===k)).filter(Boolean)}:paths.find(t=>t.id===record.route);
+        if(!path?.stops.length||(mode==='flight'&&!path.stops[step]))return;
+        return {mode,path,step,open:!!open,overview:!!overview};
+      }
+      return next;
+    }
+    function restore(record){
+      const next=unpack(record);
+      if(!next)return false;
+      filter=Object.hasOwn(filters,record.filter)?record.filter:'all';
+      go(next,true);
+      space.restore(record.space);
+      render();
+      panel.scrollTop=record.scroll||0;
+      return true;
+    }
+    function remember(){
+      const sec=section(scene());
+      const caption=(view.mode==='flight'?'第 '+(view.step+1)+' 站　':'')+(sec?.name||'');
+      resume={current:snapshot(),detour,previous,caption};
+      try{sessionStorage.setItem(SESSION,JSON.stringify(resume));}catch{}
+    }
+
+    const scene=()=>view.mode==='flight'?view.path.stops[view.step].sec:view.sec|| (view.ch?'ch'+view.ch:'home');
+    const satellite=(name,action,color='#9fdfff')=>({name,action,color});
+    function links(s){
+      const arr=[satellite('原文','learn:'+s.id),satellite('自测','quiz:'+s.id,'#9bffdb')];
+      if(s.labs.length)arr.push(satellite(s.labs.some(l=>l.is3D)?'3D 实验':'实验','tab:lab','#ffd780'));
+      if(s.deriv.length)arr.push(satellite('推导','derive:'+s.deriv[0].id,'#ffb680'));
+      if(s.formulas.length)arr.push(satellite('公式','tab:formula','#b9b5ff'));
+      if(s.terms.length)arr.push(satellite('名词','tab:term','#ffacdd'));
+      return arr;
+    }
+    function navigate(instant=false){
+      const id=view.overview?'home':scene(), s=section(id);
+      space.fly(id,s&&view.mode!=='flight'?links(s):[],view.path?.stops.map(q=>q.sec),view.step,instant,view.mode==='index'?sections.filter(test[filter]).map(a=>a.id):null);
+    }
+    function go(next,instant=false){
+      if(!instant){
+        if(view.mode==='flight'&&!['flight','finish'].includes(next.mode))detour=snapshot();
+        if(['flight','finish'].includes(next.mode))detour=null;
+        if(['section','derive'].includes(next.mode)){
+          if(view.mode!=='flight'&&!(view.mode==='section'&&next.mode==='section'&&next.sec===view.sec))previous=snapshot();
+        }else previous=null;
+      }
+      view=next;
+      $('.os-shell').classList.remove('os-wide');
+      render();navigate(instant);
+    }
+    function routeBar(path,step){
+      return `<div class="os-track">${path.stops.map((s,i)=>btn('stop:'+i,
+        `<b style="--star:${section(s.sec).color}">${memory.recall[s.key]==='yes'?'✓':memory.recall[s.key]==='review'?'↻':i+1}</b><small>${section(s.sec).name}</small>`,
+        i===step?'active':'',s.title)).join('')}</div>`;
+    }
+    function routeList(){
+      const [first,...others]=paths;
+      const label=t=>Number.isInteger(memory.cursor[t.id])?'继续漫游':memory.finished[t.id]?'再次漫游':'开始漫游';
+      return `<div class="os-overline">GUIDED TOUR　/　01</div>
+        <h2>${first.title}</h2><p>${first.intro}</p>
+        <div class="os-tour-preview">${first.stops.map((s,i)=>btn('preview:'+i,marker(section(s.sec).ch)+section(s.sec).name)).join('')}</div>
+        ${btn('tour:'+first.id,label(first)+arrow,'os-primary')}
+        <h3>更多航线</h3>
+        ${others.map((t,i)=>btn('tour:'+t.id,`<em>${num(i+2)}</em><span><strong>${t.title}</strong><small>${t.stops.length} 站　${[...new Set(t.stops.map(s=>systems[section(s.sec).ch-1].short))].join(' · ')}</small></span>${memory.finished[t.id]?'✓':memory.cursor[t.id]!=null?'继续':arrow}`,'os-row',t.intro)).join('')}
+        ${btn('list:derive',`<span><strong>分步推导</strong><small>${exam.filter(hasDerivation).length} 道综合题，逐步回忆</small></span>${arrow}`,'os-row os-bordered')}`;
+    }
+    function rows(list){
+      return list.map(s=>btn('sec:'+s.id,`${marker(s.ch)}<em>${s.id}</em><span>${s.name}</span><small>${state(s.id)==='review'?'回看':state(s.id)==='yes'?'✓':s.labs.some(l=>l.is3D)?'3D':s.deriv.length?'推导':''}</small>`,'os-row os-slim',s.title)).join('');
+    }
+    const filters={all:'全部',lab:'实验',three:'3D',derive:'推导',term:'名词',formula:'公式'};
+    const test={all:s=>true,lab:s=>s.labs.length,three:s=>s.labs.some(l=>l.is3D),derive:s=>s.deriv.length,term:s=>s.terms.length,formula:s=>s.formulas.length};
+    function index(){
+      const list=sections.filter(s=>(!view.ch||s.ch===view.ch)&&test[filter](s));
+      return `<div class="os-overline">STAR INDEX　/　${list.length} 小节</div>
+        <h2>${view.ch?systems[view.ch-1].short+'星系':'四章目录'}</h2>
+        <div class="os-tags">${Object.keys(filters).map(k=>btn('filter:'+k,filters[k],filter===k?'active':'')).join('')}</div>
+        ${view.ch?btn('list:all','← 全部章节','os-back'):''}
+        ${rows(list)||'<p>这章没有符合筛选条件的小节。</p>'}`;
+    }
+    function review(){
+      const items=missed(),recalled=allStops.filter(s=>memory.recall[s.key]==='yes').length;
+      return `<div class="os-overline">RECALL　/　个人记录</div><h2>再飞一遍</h2>
+        <p>已回忆 ${recalled} 站，待回看 ${items.length} 站。自测还有 ${wrong.length} 道错题。</p>
+        <div class="os-key"><span>● 已想起</span><span>● 待回看或有错题</span></div>
+        ${items.length?btn('again','重飞待回看的站点'+arrow,'os-primary')+rows([...new Set(items.map(s=>section(s.sec)))]):'<p>漫游时选择「再想想」，就能在这里重飞。</p>'}
+        ${wrong.length?'<h3>自测错题</h3>'+wrong.map(q=>jump('quiz/question-'+q.id,`${q.src}　${section(q.src).name}　重做 →`)).join(''):''}
+        <h3>各条航线 · 已想起</h3>${paths.map(t=>btn('tour:'+t.id,`<span>${t.title}</span><small>${t.stops.filter(s=>memory.recall[s.key]==='yes').length} / ${t.stops.length}</small>`,'os-row os-slim')).join('')}`;
+    }
+    function actions(s){
+      return `<div class="os-tags">${jump(`learn/${s.ch}/${s.id}`,'读原文 ↗')}${jump('quiz/section-'+s.id,'本节自测 · '+s.qs.length)}
+        ${s.labs.map(l=>jump('lab/'+l.id,l.is3D?'3D 实验 ↗':'实验 ↗')).join('')}</div>`;
+    }
+    function detail(s){
+      const tabs=[['formula','公式',s.formulas],['term','名词',s.terms],['lab','实验',s.labs],['derive','推导',s.deriv]].filter(a=>a[2].length);
+      const tab=view.tab||tabs[0]?.[0];
+      const data=tabs.find(t=>t[0]===tab)?.[2]||[];
+      const body=data.map(t=>{
+        if(tab==='formula')return `<div class="os-note">${rich(t.label)}<div class="os-math">${renderMath(t.tex,true)}</div></div>`;
+        if(tab==='term')return `<div class="os-note"><b>${rich(t.term)}</b><p>${rich(t.def)}</p></div>`;
+        if(tab==='lab')return jump('lab/'+t.id,`${t.is3D?'3D · ':''}${t.title} ↗`);
+        return btn('derive:'+t.id,'分步推导 · '+rich(t.q),'os-link');
+      }).join('');
+      const related=paths.filter(t=>t.stops.some(a=>a.sec===s.id));
+      const group=systems[s.ch-1].sections,pos=group.indexOf(s);
+      return `${btn('ch:'+s.ch,`← ${systems[s.ch-1].short}星系　/　${s.id}`,'os-back')}
+        <h2>${rich(s.title)}</h2><p>${rich(s.note)}</p>${actions(s)}
+        <div class="os-pair">${pos?btn('sec:'+group[pos-1].id,'← 上一节'):''}${pos<group.length-1?btn('sec:'+group[pos+1].id,'下一节 →'):''}</div>
+        ${related.map(t=>btn('join:'+t.id,'从这里加入「'+t.title+'」 →','os-link')).join('')}
+        <div class="os-tags">${tabs.map(([k,label,a])=>btn('tab:'+k,label+' '+a.length,k===tab?'active':'')).join('')}</div>
+        ${body}`;
+    }
+
+    function derive(){
+      const q=exam.find(q=>q.id===view.qid);
+      return `${btn('sec:'+q.src,'← '+section(q.src).name,'os-back')}
+        <div class="os-overline">推导　/　${view.count} OF ${q.steps.length}</div>
+        <h3>${rich(q.q)}</h3>
+        <p>先在纸上写一步，再展开核对。</p>
+        ${q.steps.slice(0,view.count).map(t=>`<div class="os-note">${rich(t)}</div>`).join('')}
+        ${view.count<q.steps.length?btn('step','展开第 '+(view.count+1)+' 步','os-primary'):jump('quiz/question-'+q.id,'完整作答 →','os-primary')}
+        ${view.count?btn('derive:'+q.id,'从头再推一次','os-back'):''}`;
+    }
+    function flight(){
+      const {path,step,open}=view,stop=path.stops[step],s=section(stop.sec);
+      return `<div class="os-routetop"><div class="os-overline">${path.title}　/　${num(step+1)} — ${num(path.stops.length)}</div>${btn('overview',view.overview?'飞回本站':'看全程')}</div>
+        ${routeBar(path,step)}
+        <h2>${stop.title}</h2><p>${rich(stop.link)}</p>
+        ${demos[s.id]&&!view.overview?'<small class="os-demo">动态示意 · '+demos[s.id]+'</small>':''}
+        <div class="os-question"><b>试着回忆</b><p>${rich(stop.ask)}</p>
+        ${open?`<div class="os-answer">${rich(stop.answer)}</div>`:btn('reveal','看答案','os-primary')}</div>
+        ${open?`<div class="os-pair">${btn('mark:review','再想想')}${btn('mark:yes','想起来了 →','os-primary')}</div>`:''}
+        <div class="os-pair">${step?btn('stop:'+(step-1),'← 上一站','os-back'):''}${btn('skip','稍后回看 →','os-back')}</div>
+        ${btn('sec:'+s.id,'查本节概念、公式与实验 →','os-link')}${actions(s)}${btn('home','退出漫游并保留进度','os-back')}`;
+    }
+    function finish(){
+      const t=view.path,count=t.stops.filter(s=>memory.recall[s.key]==='yes').length;
+      const remaining=t.stops.findIndex(s=>!memory.recall[s.key]);
+      if(remaining>=0)return `<div class="os-overline">${t.title}</div><h2>还有站点没去过</h2>
+        <p>接着从第 ${remaining+1} 站「${t.stops[remaining].title}」开始。</p>
+        ${btn('stop:'+remaining,'继续漫游','os-primary')}${btn('home','返回航线','os-link')}`;
+      return `<div class="os-overline">航线完成　/　${t.title}</div>
+        <h2>把这一路讲一遍</h2><p>共 ${t.stops.length} 站，想起 ${count} 站。${t.id==='review'?'按记忆重述每一站的答案。':'试着说出每一站和下一站的联系。'}</p>
+        ${t.stops.map(s=>`<details class="os-note"><summary>${memory.recall[s.key]==='yes'?'✓':'↻'}　${s.title}</summary><p>${rich(s.link)}</p>${rich(s.answer)}</details>`).join('')}
+        ${count<t.stops.length?btn('retry','只重飞没想起来的站点','os-primary'):''}
+        ${btn('home','返回航线','os-link')}`;
+    }
+    function render(){
+      const saved=unpack(detour);
+      $('.os-resume').innerHTML=saved?btn('resume','↶ 继续漫游 · 第 '+(saved.step+1)+' 站　'+section(saved.path.stops[saved.step].sec).name):previous?btn('previous','↶ 返回上一处'):'';
+      const s=section(scene()),ch=s?.ch||view.ch;
+      const mode=view.mode,active=['section','derive','index'].includes(mode)?'index':mode==='review'?'review':'tours';
+      tabs.innerHTML=btn('home','漫游',active==='tours'?'active':'')+btn('list:all','目录',active==='index'?'active':'')+btn('review',`回看${missed().length+wrong.length?' · '+(missed().length+wrong.length):''}`,active==='review'?'active':'');
+      panel.innerHTML=({tours:routeList,index,review,section:()=>detail(s),derive,flight,finish})[mode]();
+      panel.scrollTop=0;
+      $('.os-locator').innerHTML=s?`${marker(ch)} ${systems[ch-1].short}　/　${s.id}　${s.name}`:'';
+      $('.os-shell').style.setProperty('--accent',colors[ch-1]||'#a3e4ff');
+      for(const b of root.querySelectorAll('.os-dock button'))b.classList.toggle('active',b.dataset.go===(ch?'ch:'+ch:'home'));
+      const pause=$('[data-go="pause"]');
+      pause.innerHTML=space.paused?playIcon:pauseIcon;
+      pause.title=space.paused?'恢复动效':'暂停动效';
+      pause.setAttribute('aria-label',pause.title);
+    }
+    function start(path,step=0){
+      if(path.id!=='review'){memory.cursor[path.id]=step;save();}
+      go({mode:'flight',path,step,open:false});
+    }
+    function mark(result){
+      const {path,step}=view;
+      memory.recall[path.stops[step].key]=result;
+      if(step+1<path.stops.length){save();start(path,step+1);}
+      else{
+        if(path.id!=='review'){
+          const remaining=path.stops.findIndex(s=>!memory.recall[s.key]);
+          if(remaining>=0){memory.cursor[path.id]=remaining;save();go({mode:'finish',path});return;}
+          delete memory.cursor[path.id];memory.finished[path.id]=true;
+        }
+        save();go({mode:'finish',path});
+      }
+    }
+
+    function dispatch(code){
+      const [act,key]=code.split(':');
+      const s=section(scene());
+      results.hidden=true;
+      switch(act){
+        case 'resume':{const target=detour;detour=previous=null;restore(target);break;}
+        case 'previous':{const target=previous;previous=null;restore(target);break;}
+        case 'home':go({mode:'tours'});break;
+        case 'random':go({mode:'section',sec:sections[Math.floor(Math.random()*sections.length)].id});break;
+        case 'list':filter=key;go({mode:'index'});break;
+        case 'filter':filter=key;render();navigate(true);break;
+        case 'ch':filter='all';go({mode:'index',ch:Number(key)});break;
+        case 'sec':go({mode:'section',sec:key,tab:filter==='derive'&&section(key).deriv.length?'derive':undefined});break;
+        case 'tab':go({mode:'section',sec:s.id,tab:key});break;
+        case 'learn':location.hash=`#/learn/${s.ch}/${key}`;break;
+        case 'quiz':location.hash='#/quiz/section-'+key;break;
+        case 'derive':go({mode:'derive',sec:s.id,qid:key,count:0});break;
+        case 'step':view.count++;render();panel.scrollTop=panel.scrollHeight;break;
+        case 'tour':start(paths.find(t=>t.id===key),memory.cursor[key]||0);break;
+        case 'preview':start(paths[0],Number(key));break;
+        case 'join':{
+          const path=paths.find(t=>t.id===key);start(path,path.stops.findIndex(a=>a.sec===s.id));break;
+        }
+        case 'overview':view.overview=!view.overview;render();navigate();break;
+        case 'stop':start(view.path,Number(key));break;
+        case 'reveal':view.open=true;render();$('.os-question').scrollIntoView({block:'nearest'});break;
+        case 'skip':mark('review');break;
+        case 'mark':mark(key);break;
+        case 'review':go({mode:'review'});break;
+        case 'again':case 'retry':start({id:'review',title:'回看航线',stops:act==='again'?missed():view.path.stops.filter(a=>memory.recall[a.key]==='review')});break;
+        case 'plus':space.zoom(.78);break;
+        case 'minus':space.zoom(1.27);break;
+        case 'reset':navigate();break;
+        case 'pause':{const y=panel.scrollTop;space.pause();render();panel.scrollTop=y;break;}
+        case 'wide':$('.os-shell').classList.toggle('os-wide');break;
+      }
+    }
+    root.onclick=e=>{
+      const button=e.target.closest('button[data-go]');
+      if(button){
+        if(results.contains(button))search.value='';
+        dispatch(button.dataset.go);
+      }else if(!e.target.closest('.os-search'))results.hidden=true;
+    };
+    search.oninput=search.onfocus=()=>{
+      const str=search.value.trim().toLowerCase();
+      if(!str){results.hidden=true;return;}
+      const list=sections.map(s=>{
+        const primary=[s.id,s.name,s.title,...s.terms.map(t=>t.term),...s.formulas.map(f=>f.label),...s.labs.map(l=>l.title)];
+        const rank=primary.some(t=>t===str)?3:primary.join(' ').toLowerCase().includes(str)?2:
+          (s.note+' '+s.search+' '+s.formulas.map(f=>f.tex).join(' ')).toLowerCase().includes(str)?1:0;
+        return {s,rank};
+      }).filter(v=>v.rank).sort((a,b)=>b.rank-a.rank).map(v=>v.s);
+      results.hidden=false;results.innerHTML=rows(list.slice(0,15))||'<p>没有找到相关小节</p>';
+    };
+    search.onkeydown=e=>{
+      if(e.key==='Enter'&&!e.isComposing&&!results.hidden){results.querySelector('button')?.click();search.blur();}
+      if(e.key==='Escape'){results.hidden=true;search.blur();}
+    };
+    const escape=e=>{if(e.key==='Escape')$('.os-shell').classList.remove('os-wide');};
+    document.addEventListener('keydown',escape);
+    window.addEventListener('pagehide',remember);
+    detour=resume?.detour;previous=resume?.previous;
+    if(!restore(resume?.current))go(view,true);
+    return ()=>{
+      remember();window.removeEventListener('pagehide',remember);
+      space.destroy();document.body.classList.remove('os-active');document.removeEventListener('keydown',escape);root.onclick=null;
+    };
+  }
+  window.MPP_GALAXY={mount,returnLink};
 })();

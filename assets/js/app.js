@@ -216,6 +216,7 @@
       case 'quiz': renderQuiz(app, r.parts); break;
     }
     updateGlobalProgress();
+    window.MPP_GALAXY?.returnLink(name);
   }
   function updateNav(name) {
     $$('#topnav a, #mobileNav a').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
@@ -225,7 +226,7 @@
     if (!window.MPP_GALAXY) { renderNotFound(app, '星图模块尚未就绪'); return; }
     app.innerHTML = '<div class="view-enter" id="galaxyHost"></div>';
     const host = $('#galaxyHost');
-    currentCleanup = window.MPP_GALAXY.mount(host, { renderInline, renderMath }) || null;
+    currentCleanup = window.MPP_GALAXY.mount(host, { renderInline, renderMath, store, save, exam: EXAM_QUIZ, hasDerivation }) || null;
   }
 
   /* ============================================================
@@ -1158,6 +1159,8 @@
     });
   }
   function routeQuizIds(part) {
+    if (part.startsWith('section-')) return EXAM_QUIZ.filter(q => q.src === part.slice(8)).map(q => q.id);
+    if (part.startsWith('question-')) return EXAM_QUIZ.filter(q => q.id === part.slice(9)).map(q => q.id);
     if (part === 'derivation') return EXAM_QUIZ.filter(hasDerivation).map(q => q.id);
     if (part === 'derive' || part === 'calc') return EXAM_QUIZ.filter(q => q.type === part).map(q => q.id);
     if (EXAM_TYPES.includes(part)) return EXAM_QUIZ.filter(q => qKind(q) === part).map(q => q.id);
